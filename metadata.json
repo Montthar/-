@@ -1,0 +1,6 @@
+{
+  "name": "لندرس",
+  "description": "مساعد دراسة ذكي لجميع المناهج العراقية: تصوير الملازم وتحليلها بالذكاء الاصطناعي، اختبارات وتصحيح الإجابات، وتنظيم الواجبات والمهام.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

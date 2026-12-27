@@ -1,0 +1,284 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny all by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Global Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidTimestampBound(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    // --- Validation Blueprints ---
+    function isValidStudentProfile(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
+             data.stageId is string && data.stageId.size() >= 1 && data.stageId.size() <= 60 &&
+             data.dailyGoal is int && data.dailyGoal >= 1 && data.dailyGoal <= 50 &&
+             data.streakDays is int && data.streakDays >= 0 && data.streakDays <= 3650 &&
+             data.totalCorrect is int && data.totalCorrect >= 0 && data.totalCorrect <= 100000 &&
+             data.totalAnswered is int && data.totalAnswered >= 0 && data.totalAnswered <= 100000 &&
+             data.totalCorrect <= data.totalAnswered &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidStudyTask(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+             data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 80 &&
+             data.taskType in ['LESSON', 'HOMEWORK', 'REVIEW', 'EXAM'] &&
+             data.priority in ['LOW', 'MEDIUM', 'HIGH'] &&
+             data.completed is bool &&
+             (!('stageName' in data) || (data.stageName is string && data.stageName.size() <= 80)) &&
+             (!('details' in data) || (data.details is string && data.details.size() <= 600)) &&
+             (!('dueLabel' in data) || (data.dueLabel is string && data.dueLabel.size() <= 60)) &&
+             (!('listGroup' in data) || (data.listGroup is string && data.listGroup.size() <= 100)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidQuizRecord(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 80 &&
+             data.topic is string && data.topic.size() >= 1 && data.topic.size() <= 160 &&
+             data.sourceType in ['PHOTO', 'CURRICULUM', 'TEXT'] &&
+             data.correctCount is int && data.correctCount >= 0 && data.correctCount <= 100 &&
+             data.totalQuestions is int && data.totalQuestions >= 1 && data.totalQuestions <= 100 &&
+             data.correctCount <= data.totalQuestions &&
+             (!('stageName' in data) || (data.stageName is string && data.stageName.size() <= 80)) &&
+             (!('extractedText' in data) || (data.extractedText is string && data.extractedText.size() <= 4000)) &&
+             (!('feedbackSummary' in data) || (data.feedbackSummary is string && data.feedbackSummary.size() <= 600)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // --- Collection Rules ---
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'stageId', 'dailyGoal', 'streakDays', 'totalCorrect', 'totalAnswered', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'stageId', 'dailyGoal', 'streakDays', 'totalCorrect', 'totalAnswered', 'createdAt', 'updatedAt']) &&
+                       isValidStudentProfile(incoming());
+
+      allow update: if isValidStudentProfile(incoming()) &&
+                       isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidTimestampBound(incoming().updatedAt) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'stageId', 'dailyGoal', 'streakDays', 'totalCorrect', 'totalAnswered', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      // Subcollection: tasks (homework & lesson checklists)
+      match /tasks/{taskId} {
+        allow get: if isOwner(userId) && isValidId(taskId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(taskId) &&
+                         incoming().keys().hasAll(['userId', 'title', 'subject', 'taskType', 'priority', 'completed', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'title', 'subject', 'stageName', 'details', 'taskType', 'priority', 'completed', 'dueLabel', 'listGroup', 'createdAt', 'updatedAt']) &&
+                         isValidStudyTask(incoming());
+
+        allow update: if isValidStudyTask(incoming()) &&
+                         isOwner(userId) &&
+                         isValidId(taskId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidTimestampBound(incoming().updatedAt) &&
+                         (
+                           incoming().diff(existing()).affectedKeys().hasOnly(['completed', 'updatedAt']) ||
+                           incoming().diff(existing()).affectedKeys().hasOnly(['title', 'subject', 'stageName', 'details', 'taskType', 'priority', 'completed', 'dueLabel', 'listGroup', 'updatedAt'])
+                         );
+
+        allow delete: if isOwner(userId) && isValidId(taskId);
+      }
+
+      // Subcollection: quizzes (completed AI quiz records)
+      match /quizzes/{quizId} {
+        allow get: if isOwner(userId) && isValidId(quizId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(quizId) &&
+                         incoming().keys().hasAll(['userId', 'subject', 'topic', 'sourceType', 'correctCount', 'totalQuestions', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'subject', 'stageName', 'topic', 'sourceType', 'extractedText', 'correctCount', 'totalQuestions', 'feedbackSummary', 'createdAt', 'updatedAt']) &&
+                         isValidQuizRecord(incoming());
+
+        allow update: if false;
+
+        allow delete: if isOwner(userId) && isValidId(quizId);
+      }
+    }
+
+    // --- Cloud Parent-Student Linking Helpers ---
+    function isValidLinkCode(code) {
+      return code is string && code.size() >= 4 && code.size() <= 16 && code.matches('^[A-Za-z0-9]{4,16}$');
+    }
+
+    function isValidParentLinkCode(data) {
+      return data.studentUid is string && data.studentUid.size() >= 1 && data.studentUid.size() <= 128 &&
+             data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 100 &&
+             data.parentUid is string && data.parentUid.size() <= 128 &&
+             data.active is bool &&
+             isValidTimestampBound(data.createdAt) &&
+             isValidTimestampBound(data.updatedAt);
+    }
+
+    function isValidParentSnapshot(data, studentUid) {
+      return data.studentUid is string && data.studentUid == studentUid &&
+             isValidLinkCode(data.linkCode) &&
+             data.parentUid is string && data.parentUid.size() <= 128 &&
+             data.active is bool &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
+             data.stageName is string && data.stageName.size() <= 80 &&
+             data.dailyGoal is int && data.dailyGoal >= 1 && data.dailyGoal <= 50 &&
+             data.totalCorrect is int && data.totalCorrect >= 0 && data.totalCorrect <= 100000 &&
+             data.totalAnswered is int && data.totalAnswered >= 0 && data.totalAnswered <= 100000 &&
+             data.totalCorrect <= data.totalAnswered &&
+             data.completedCount is int && data.completedCount >= 0 && data.completedCount <= 1000 &&
+             data.pendingCount is int && data.pendingCount >= 0 && data.pendingCount <= 1000 &&
+             data.completedTitles is list && data.completedTitles.size() <= 50 &&
+             data.pendingTitles is list && data.pendingTitles.size() <= 50 &&
+             data.recentQuizSummaries is list && data.recentQuizSummaries.size() <= 20 &&
+             data.lastEvent is string && data.lastEvent.size() <= 200 &&
+             isValidTimestampBound(data.createdAt) &&
+             isValidTimestampBound(data.updatedAt);
+    }
+
+    function isValidInboxTask(data, studentUid) {
+      return data.studentUid is string && data.studentUid == studentUid &&
+             data.parentUid is string && data.parentUid.size() >= 1 && data.parentUid.size() <= 128 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+             data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 80 &&
+             data.details is string && data.details.size() <= 600 &&
+             data.priority in ['LOW', 'MEDIUM', 'HIGH'] &&
+             data.dueLabel is string && data.dueLabel.size() <= 60 &&
+             isValidTimestampBound(data.createdAt);
+    }
+
+    // Lookup doc keyed by 4-digit PIN or alphanumeric token; NO list allowed.
+    match /parentLinkCodes/{code} {
+      allow get: if isSignedIn() && isValidLinkCode(code);
+      allow list: if false;
+
+      allow create: if isSignedIn() &&
+                       isValidLinkCode(code) &&
+                       incoming().keys().hasAll(['studentUid', 'studentName', 'parentUid', 'active', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['studentUid', 'studentName', 'parentUid', 'active', 'createdAt', 'updatedAt']) &&
+                       incoming().studentUid == request.auth.uid &&
+                       incoming().parentUid == '' &&
+                       isValidParentLinkCode(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidLinkCode(code) &&
+                       isValidParentLinkCode(incoming()) &&
+                       incoming().studentUid == existing().studentUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         (
+                           existing().studentUid == request.auth.uid &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['studentName', 'parentUid', 'active', 'updatedAt'])
+                         ) ||
+                         (
+                           existing().active == true &&
+                           existing().parentUid == '' &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['parentUid', 'updatedAt']) &&
+                           incoming().parentUid == request.auth.uid
+                         )
+                       );
+
+      allow delete: if isSignedIn() && existing().studentUid == request.auth.uid;
+    }
+
+    // Live student progress snapshot readable only by student or claimed parent.
+    match /parentSnapshots/{studentUid} {
+      allow get: if isSignedIn() &&
+                    isValidId(studentUid) &&
+                    (
+                      request.auth.uid == studentUid ||
+                      (existing().active == true && existing().parentUid == request.auth.uid)
+                    );
+      allow list: if false;
+
+      allow create: if isOwner(studentUid) &&
+                       isValidId(studentUid) &&
+                       incoming().keys().hasAll(['studentUid', 'linkCode', 'parentUid', 'active', 'displayName', 'stageName', 'dailyGoal', 'totalCorrect', 'totalAnswered', 'completedCount', 'pendingCount', 'completedTitles', 'pendingTitles', 'recentQuizSummaries', 'lastEvent', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['studentUid', 'linkCode', 'parentUid', 'active', 'displayName', 'stageName', 'dailyGoal', 'totalCorrect', 'totalAnswered', 'completedCount', 'pendingCount', 'completedTitles', 'pendingTitles', 'recentQuizSummaries', 'lastEvent', 'createdAt', 'updatedAt']) &&
+                       isValidParentSnapshot(incoming(), studentUid);
+
+      allow update: if isSignedIn() &&
+                       isValidId(studentUid) &&
+                       isValidParentSnapshot(incoming(), studentUid) &&
+                       incoming().studentUid == existing().studentUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         (
+                           request.auth.uid == studentUid &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['linkCode', 'parentUid', 'active', 'displayName', 'stageName', 'dailyGoal', 'totalCorrect', 'totalAnswered', 'completedCount', 'pendingCount', 'completedTitles', 'pendingTitles', 'recentQuizSummaries', 'lastEvent', 'updatedAt'])
+                         ) ||
+                         (
+                           existing().active == true &&
+                           existing().parentUid == '' &&
+                           get(/databases/$(database)/documents/parentLinkCodes/$(existing().linkCode)).data.active == true &&
+                           get(/databases/$(database)/documents/parentLinkCodes/$(existing().linkCode)).data.parentUid == request.auth.uid &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['parentUid', 'updatedAt']) &&
+                           incoming().parentUid == request.auth.uid
+                         )
+                       );
+
+      allow delete: if isOwner(studentUid) && isValidId(studentUid);
+
+      match /inbox/{taskId} {
+        allow get, list: if isSignedIn() &&
+                            (
+                              request.auth.uid == studentUid ||
+                              (
+                                get(/databases/$(database)/documents/parentSnapshots/$(studentUid)).data.active == true &&
+                                get(/databases/$(database)/documents/parentSnapshots/$(studentUid)).data.parentUid == request.auth.uid
+                              )
+                            );
+
+        allow create: if isSignedIn() &&
+                         isValidId(taskId) &&
+                         incoming().keys().hasAll(['studentUid', 'parentUid', 'title', 'subject', 'details', 'priority', 'dueLabel', 'createdAt']) &&
+                         incoming().keys().hasOnly(['studentUid', 'parentUid', 'title', 'subject', 'details', 'priority', 'dueLabel', 'createdAt']) &&
+                         incoming().parentUid == request.auth.uid &&
+                         get(/databases/$(database)/documents/parentSnapshots/$(studentUid)).data.active == true &&
+                         get(/databases/$(database)/documents/parentSnapshots/$(studentUid)).data.parentUid == request.auth.uid &&
+                         isValidInboxTask(incoming(), studentUid);
+
+        allow update: if false;
+        allow delete: if isOwner(studentUid) && isValidId(taskId);
+      }
+    }
+  }
+}

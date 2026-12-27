@@ -1,0 +1,246 @@
+{
+  "entities": {
+    "StudentProfile": {
+      "title": "StudentProfile",
+      "description": "Student preferences, selected Iraqi curriculum stage, and cumulative quiz/study stats.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated Firebase Auth UID matching document ID."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Student display name."
+        },
+        "stageId": {
+          "type": "string",
+          "description": "Selected Iraqi curriculum stage identifier (e.g., prep_6_sci, int_3, pri_6)."
+        },
+        "dailyGoal": {
+          "type": "integer",
+          "description": "Daily target number of completed lessons/tasks."
+        },
+        "streakDays": {
+          "type": "integer",
+          "description": "Current consecutive study streak count."
+        },
+        "totalCorrect": {
+          "type": "integer",
+          "description": "Total correctly answered quiz questions."
+        },
+        "totalAnswered": {
+          "type": "integer",
+          "description": "Total answered quiz questions."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "displayName", "stageId", "dailyGoal", "streakDays", "totalCorrect", "totalAnswered", "createdAt", "updatedAt"]
+    },
+    "StudyTask": {
+      "title": "StudyTask",
+      "description": "Homework or lesson task organized into checklists with completion tracking.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "title": {
+          "type": "string",
+          "description": "Concise Arabic task or lesson title."
+        },
+        "subject": {
+          "type": "string",
+          "description": "Iraqi curriculum subject name."
+        },
+        "stageName": {
+          "type": "string",
+          "description": "Optional curriculum stage label."
+        },
+        "details": {
+          "type": "string",
+          "description": "Optional details, pages, or exercise numbers."
+        },
+        "taskType": {
+          "type": "string",
+          "enum": ["LESSON", "HOMEWORK", "REVIEW", "EXAM"],
+          "description": "Category of the study item."
+        },
+        "priority": {
+          "type": "string",
+          "enum": ["LOW", "MEDIUM", "HIGH"],
+          "description": "Urgency level of the task."
+        },
+        "completed": {
+          "type": "boolean",
+          "description": "True when the student finished and checked off the lesson or homework."
+        },
+        "dueLabel": {
+          "type": "string",
+          "description": "Short human-readable schedule label (e.g., اليوم, غدا)."
+        },
+        "listGroup": {
+          "type": "string",
+          "description": "Optional checklist group header (e.g., واجبات اليوم)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "title", "subject", "taskType", "priority", "completed", "createdAt", "updatedAt"]
+    },
+    "QuizRecord": {
+      "title": "QuizRecord",
+      "description": "Saved AI quiz result generated from a textbook photo, pasted notes, or Iraqi curriculum lesson.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "subject": {
+          "type": "string",
+          "description": "Iraqi curriculum subject name."
+        },
+        "stageName": {
+          "type": "string",
+          "description": "Optional curriculum stage label."
+        },
+        "topic": {
+          "type": "string",
+          "description": "Topic or lesson title tested."
+        },
+        "sourceType": {
+          "type": "string",
+          "enum": ["PHOTO", "CURRICULUM", "TEXT"],
+          "description": "Origin of the quiz questions."
+        },
+        "extractedText": {
+          "type": "string",
+          "description": "Optional extracted text snippet from photographed study guide."
+        },
+        "correctCount": {
+          "type": "integer",
+          "description": "Number of answers graded correct."
+        },
+        "totalQuestions": {
+          "type": "integer",
+          "description": "Total number of questions in the quiz."
+        },
+        "feedbackSummary": {
+          "type": "string",
+          "description": "Optional concise AI feedback summary."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "subject", "topic", "sourceType", "correctCount", "totalQuestions", "createdAt", "updatedAt"]
+    },
+    "ParentLinkCode": {
+      "title": "ParentLinkCode",
+      "description": "Lookup record keyed by a 4-digit code or alphanumeric token connecting a parent account to a student account.",
+      "type": "object",
+      "properties": {
+        "studentUid": { "type": "string" },
+        "studentName": { "type": "string" },
+        "parentUid": { "type": "string" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["studentUid", "studentName", "parentUid", "active", "createdAt", "updatedAt"]
+    },
+    "ParentSnapshot": {
+      "title": "ParentSnapshot",
+      "description": "Live summary of a student's completed tasks, remaining tasks, and quiz results readable only by the student or linked parent.",
+      "type": "object",
+      "properties": {
+        "studentUid": { "type": "string" },
+        "linkCode": { "type": "string" },
+        "parentUid": { "type": "string" },
+        "active": { "type": "boolean" },
+        "displayName": { "type": "string" },
+        "stageName": { "type": "string" },
+        "dailyGoal": { "type": "integer" },
+        "totalCorrect": { "type": "integer" },
+        "totalAnswered": { "type": "integer" },
+        "completedCount": { "type": "integer" },
+        "pendingCount": { "type": "integer" },
+        "completedTitles": { "type": "array", "items": { "type": "string" } },
+        "pendingTitles": { "type": "array", "items": { "type": "string" } },
+        "recentQuizSummaries": { "type": "array", "items": { "type": "string" } },
+        "lastEvent": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["studentUid", "linkCode", "parentUid", "active", "displayName", "stageName", "dailyGoal", "totalCorrect", "totalAnswered", "completedCount", "pendingCount", "completedTitles", "pendingTitles", "recentQuizSummaries", "lastEvent", "createdAt", "updatedAt"]
+    },
+    "ParentInboxTask": {
+      "title": "ParentInboxTask",
+      "description": "Homework or reminder sent by a linked parent account directly to the student account.",
+      "type": "object",
+      "properties": {
+        "studentUid": { "type": "string" },
+        "parentUid": { "type": "string" },
+        "title": { "type": "string" },
+        "subject": { "type": "string" },
+        "details": { "type": "string" },
+        "priority": { "type": "string", "enum": ["LOW", "MEDIUM", "HIGH"] },
+        "dueLabel": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["studentUid", "parentUid", "title", "subject", "details", "priority", "dueLabel", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "StudentProfile" },
+      "description": "Per-user profile and curriculum statistics."
+    },
+    "/users/{userId}/tasks/{taskId}": {
+      "schema": { "$ref": "StudyTask" },
+      "description": "Per-user organized lessons and homework checklists."
+    },
+    "/users/{userId}/quizzes/{quizId}": {
+      "schema": { "$ref": "QuizRecord" },
+      "description": "Per-user completed quiz history and scores."
+    },
+    "/parentLinkCodes/{code}": {
+      "schema": { "$ref": "ParentLinkCode" },
+      "description": "Lookup mapping from 4-digit PIN or token to student UID (no listing allowed)."
+    },
+    "/parentSnapshots/{studentUid}": {
+      "schema": { "$ref": "ParentSnapshot" },
+      "description": "Live progress snapshot shared exclusively with the claimed parent account."
+    },
+    "/parentSnapshots/{studentUid}/inbox/{taskId}": {
+      "schema": { "$ref": "ParentInboxTask" },
+      "description": "Remote homework tasks sent by the linked parent account to the student."
+    }
+  }
+}
