@@ -86,10 +86,10 @@ import com.example.ui.screens.TasksScreen
 import com.example.viewmodel.DataUiState
 import com.example.viewmodel.ParentViewModel
 import com.example.viewmodel.StudyViewModel
-import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 
@@ -106,15 +106,19 @@ private enum class AppTab(
 }
 
 @Composable
-fun MalzamatiRoot(auth: FirebaseAuth = Firebase.auth) {
+fun MalzamatiRoot(auth: FirebaseAuth? = null) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val activeAuth = remember(context, auth) {
+        auth ?: FirebaseApp.getApps(context).firstOrNull()?.let { FirebaseAuth.getInstance(it) }
+    }
     val localRepo = remember(context) {
         LocalStudyRepository(LanadrusDatabase.getInstance(context))
     }
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-        val googleUser by auth.authStateFlow().collectAsStateWithLifecycle(initialValue = auth.currentUser)
+        val googleUserFlow = activeAuth?.authStateFlow() ?: flowOf(null)
+        val googleUser by googleUserFlow.collectAsStateWithLifecycle(initialValue = activeAuth?.currentUser)
         var localAccountLoaded by remember(localRepo) { mutableStateOf(false) }
         val localAccount by remember(localRepo) {
             localRepo.observeAccount().onEach { localAccountLoaded = true }
@@ -125,13 +129,13 @@ fun MalzamatiRoot(auth: FirebaseAuth = Firebase.auth) {
 
         when {
             // Optional Google cloud mode (strictly gated behind authenticated Firebase user)
-            currentGoogle != null -> {
+            currentGoogle != null && activeAuth != null -> {
                 key("cloud_${currentGoogle.uid}") {
                     val cloudDb = remember(context) {
                         FirebaseFirestore.getInstance(context.getString(R.string.firestore_database_id))
                     }
-                    val cloudLinkRepo = remember(cloudDb, auth) {
-                        CloudParentLinkRepository(cloudDb, auth)
+                    val cloudLinkRepo = remember(cloudDb, activeAuth) {
+                        CloudParentLinkRepository(cloudDb, activeAuth)
                     }
                     StudentAppContainer(
                         sessionKey = "cloud_${currentGoogle.uid}",
